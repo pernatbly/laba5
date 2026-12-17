@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Сравнение событий Казани</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 1100px; margin: 2rem auto; padding: 0 1rem; }
+    table { border-collapse: collapse; width: 100%; margin-top: 1rem; }
+    th, td { border: 1px solid #ccc; padding: 0.5rem 0.75rem; text-align: left; }
+    th { background: #f5f5f5; }
+    .best { background: #e6f4ea; font-weight: 600; }
+    .event-list label { display: block; margin: 0.25rem 0; }
+    button { margin-top: 1rem; padding: 0.5rem 1.25rem; cursor: pointer; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+  <h1>Сравнение событий</h1>
+  <p>Выберите от 2 до 5 событий, затем нажмите «Сравнить».</p>
+
+  <div id="event-list" class="event-list">Загрузка…</div>
+  <button id="compare-btn" disabled>Сравнить</button>
+  <div id="result"></div>
+
+<script>
+const FIELD = {
+  id: 'id',
+  name: 'title',
+  startTime: 'starts_at',
+  price: 'price_rub',
+  ageLimit: 'age_rating',
+  ticketsLeft: 'ticket_quota'
+};
+
+async function loadEvents() {
+  const res = await fetch('/api/v1/events');   // было /api/events
+  if (!res.ok) throw new Error('Не удалось загрузить события');
+  const data = await res.json();
+  events = data.data || [];
+  renderList();
+}
+
+function renderList() {
+  const container = document.getElementById('event-list');
+  if (!events.length) {
+    container.textContent = 'События не найдены.';
+    return;
+  }
+  container.innerHTML = events.map((e, i) => `
+    <label>
+      <input type="checkbox" value="${i}" onchange="updateButton()">
+      ${e[FIELD.name] || 'Без названия'}
+    </label>
+  `).join('');
+}
+
+function updateButton() {
+  const checked = document.querySelectorAll('#event-list input:checked').length;
+  document.getElementById('compare-btn').disabled = checked < 2 || checked > 5;
+}
+
+function formatTime(v) {
+  if (!v) return '—';
+  return new Date(v).toLocaleString('ru-RU');
+}
+
+function compare() {
+  const indices = [...document.querySelectorAll('#event-list input:checked')]
+    .map(cb => Number(cb.value));
+  const selected = indices.map(i => events[i]);
+
+  const prices = selected.map(e => Number(e[FIELD.price]) || Infinity);
+  const tickets = selected.map(e => Number(e[FIELD.ticketsLeft]) || -1);
+  const minPrice = Math.min(...prices);
+  const maxTickets = Math.max(...tickets);
+
+  const rows = selected.map((e, i) => {
+    const priceClass = prices[i] === minPrice ? 'best' : '';
+    const ticketClass = tickets[i] === maxTickets ? 'best' : '';
+    return `
+      <tr>
+        <td>${e[FIELD.name] || '—'}</td>
+        <td>${formatTime(e[FIELD.startTime])}</td>
+        <td class="${priceClass}">${e[FIELD.price] ?? '—'}</td>
+        <td>${e[FIELD.ageLimit] ?? '—'}</td>
+        <td class="${ticketClass}">${e[FIELD.ticketsLeft] ?? '—'}</td>
+      </tr>
+    `;
+  }).join('');
+
+  document.getElementById('result').innerHTML = `
+    <table>
+      <thead>
+        <tr>
+          <th>Название</th><th>Время</th><th>Цена</th>
+          <th>Возраст</th><th>Осталось билетов</th>
+        </tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>
+  `;
+}
+
+document.getElementById('compare-btn').addEventListener('click', compare);
+loadEvents().catch(err => {
+  document.getElementById('event-list').textContent = 'Ошибка: ' + err.message;
+});
+</script>
+</body>
+</html>
